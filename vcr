@@ -158,8 +158,7 @@ COMMENT=0
 SLEEP=""
 TEXTLINE=""
 
-# shellcheck disable=SC2312
-
+# shellcheck disable=SC2312,SC2002
 cat "${SCRIPT}" | sed -e '/^#!/d' -e '/^$/d' | while IFS='' read -r line
 do
     if [[ "${line}" == "# vcr:"* ]]
