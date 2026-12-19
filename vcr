@@ -1,4 +1,6 @@
-#!/bin/bash -eu
+#!/bin/bash
+
+set -euo pipefail
 
 die() {
     echo "FATAL: $*" >&2
@@ -157,7 +159,8 @@ SLEEP=""
 TEXTLINE=""
 
 # shellcheck disable=SC2312
-sed -e '/^#!/d' -e '/^$/d' "${SCRIPT}" | while IFS='' read -r line
+
+cat "${SCRIPT}" | sed -e '/^#!/d' -e '/^$/d' | while IFS='' read -r line
 do
     if [[ "${line}" == "# vcr:"* ]]
     then
