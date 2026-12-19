@@ -154,7 +154,7 @@ echo "Sleep ${PRECUT}"
 # Initialize VCR vars
 PROMPT=" ${DEFAULT_PROMPT}"
 WAIT="${PROMPT}"
-REM=""
+COMMENT=0
 SLEEP=""
 TEXTLINE=""
 
@@ -169,14 +169,14 @@ do
         then
             # shellcheck disable=SC2001,SC2312
             CLEAR="$(sed -e 's#.*\(clear[^ ]*\).*#\1#' <<< "${line}" | cut -d= -f2)"
-            if [[ -z "${HIDE}" ]]
+            if [[ -z "${HIDE:-}" ]]
             then
                 [[ "${CLEAR}" == "clear" ]] && echo "Sleep ${CLEAR_TIME}" || echo "Sleep ${CLEAR}"
             fi
             echo "Ctrl+L"
         fi
         [[ "${line}" =~ "hide" ]] && echo "Hide" && HIDE="hidden"
-        if [[ "${line}" =~ "show" ]] && [[ -n "${HIDE}" ]]
+        if [[ "${line}" =~ "show" ]] && [[ -n "${HIDE:-}" ]]
         then
             HIDE=""
             echo "Show"
@@ -213,14 +213,16 @@ do
     then
         # do not show comments if commands are hidden
         [[ -n "${HIDE:-}" ]] && continue
-        REM='`'
+        # a bare comment at an interactive POSIX shell is a no-op;
+        # type it verbatim so captions read clean in the recording
+        COMMENT=1
     fi
 
     # Check if line ends with backslash (multiline command continuation)
     if [[ "${line}" =~ \\[[:space:]]*$ ]]
     then
         # Type the line with backslash and press Enter, but don't wait
-        grep -q "\"" <<< "${line}" && echo "Type '${REM}${line}${REM}'" || echo "Type \"${REM}${line}${REM}\""
+        if grep -q '"' <<< "${line}"; then echo "Type '${line}'"; else echo "Type \"${line}\""; fi
         [[ -z "${HIDE:-}" ]] && echo -e "Sleep 500ms"
         echo "Enter"
         # Don't wait or reset vars - this is a continuation line
@@ -228,7 +230,7 @@ do
     fi
 
     # Run and wait for command (final line or single-line command)
-    grep -q "\"" <<< "${line}" && echo "Type '${REM}${line}${REM}'" || echo "Type \"${REM}${line}${REM}\""
+    if grep -q '"' <<< "${line}"; then echo "Type '${line}'"; else echo "Type \"${line}\""; fi
     [[ -z "${HIDE:-}" ]] && echo -e "Sleep 500ms"
     echo "Enter"
     if [[ -n "${TEXTLINE:-}" ]]
@@ -237,7 +239,7 @@ do
         [[ -z "${HIDE:-}" ]] && echo -e "Sleep 500ms"
         echo "Enter"
     fi
-    if [[ -n "${REM:-}" ]]
+    if [[ "${COMMENT}" == "1" ]]
     then
         echo "Sleep ${SLEEP:-${COMMENT_SLEEP}}"
     else
@@ -247,7 +249,7 @@ do
     # Reset VCR vars
     PROMPT=" ${DEFAULT_PROMPT}"
     WAIT="${PROMPT}"
-    REM=""
+    COMMENT=0
     SLEEP=""
     TEXTLINE=""
 done
