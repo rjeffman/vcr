@@ -125,7 +125,7 @@ else
 fi
 
 # check dependencies
-for cmd in vhs "${REQUIRES[@]}"
+for cmd in vhs "${REQUIRES[@]:-command}"
 do
     # shellcheck disable=SC2310
     quiet command -v "${cmd}" || die "Cannot find '${cmd}' executable on PATH"
@@ -143,7 +143,7 @@ EOF
 [[ -n "${PADDING}" ]] && echo "Set Padding ${PADDING}"
 
 # Requires
-for req in "${REQUIRES[@]}"
+for req in "${REQUIRES[@]:-command}"
 do
     echo "Require ${req}"
 done
