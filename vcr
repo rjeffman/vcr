@@ -74,6 +74,7 @@ template_script() {
 # vcr: -- "stdin" must be the last command on the line
 # vcr: -- Multiple commands can be used like "# vcr: show clear sleep=500ms"
 # vcr: -- Multiline commands are supported using backslash continuation
+# vcr: -- Heredocs (<<DELIM ...) are sent verbatim until the DELIM line
 EOF
 }
 
@@ -164,10 +165,62 @@ WAIT="${PROMPT}"
 COMMENT=0
 SLEEP=""
 TEXTLINE=""
+HEREDOC_DELIM=""
+HEREDOC_DASH=0
+
+emit_type() {
+    if grep -q '"' <<< "$1"; then echo "Type '$1'"; else echo "Type \"$1\""; fi
+}
 
 # shellcheck disable=SC2312,SC2002
-cat "${SCRIPT}" | sed -e '/^#!/d' -e '/^$/d' | while IFS='' read -r line
+cat "${SCRIPT}" | sed -e '/^#!/d' | while IFS='' read -r line
 do
+    if [[ -n "${HEREDOC_DELIM}" ]]
+    then
+        check="${line}"
+        if [[ "${HEREDOC_DASH}" == "1" ]]
+        then
+            while [[ "${check}" == $'\t'* ]]
+            do
+                check="${check#$'\t'}"
+            done
+        fi
+        if [[ "${check}" == "${HEREDOC_DELIM}" ]]
+        then
+            # delimiter line: type it, then resume normal post-command behavior
+            emit_type "${line}"
+            [[ -z "${HIDE:-}" ]] && echo "Sleep 500ms"
+            echo "Enter"
+            if [[ "${COMMENT}" == "1" ]]
+            then
+                echo "Sleep ${SLEEP:-${COMMENT_SLEEP}}"
+            else
+                [[ -z "${SLEEP:-}" ]] && echo "Wait${WAIT}" || echo "Sleep ${SLEEP}"
+            fi
+            HEREDOC_DELIM=""
+            HEREDOC_DASH=0
+            PROMPT=" ${DEFAULT_PROMPT}"
+            WAIT="${PROMPT}"
+            COMMENT=0
+            SLEEP=""
+            TEXTLINE=""
+            continue
+        fi
+        # body line: type verbatim, no Wait
+        if [[ -z "${line}" ]]
+        then
+            echo "Enter"
+            continue
+        fi
+        emit_type "${line}"
+        [[ -z "${HIDE:-}" ]] && echo "Sleep 500ms"
+        echo "Enter"
+        continue
+    fi
+    if [[ -z "${line}" ]]
+    then
+        continue
+    fi
     if [[ "${line}" == "# vcr:"* ]]
     then
         line="${line//--*/}"
@@ -224,20 +277,54 @@ do
         COMMENT=1
     fi
 
+    # Check if this line opens a heredoc; the delimiter is followed by optional redirections
+    target_re="(&?[0-9]+|[A-Za-z0-9_./~+=-]+|-|\"[^\"]+\"|'[^']+')"
+    redir_re="([0-9]*|&)>>?[&-]?[[:space:]]*${target_re}"
+    tail_re="([[:space:]]*${redir_re})*[[:space:]]*\$"
+    delim_re="('[^']+'|\"[^\"]+\"|[A-Za-z0-9_.-]+)"
+    opener_re="^(.*[^<])(<<-?)[[:space:]]*${delim_re}${tail_re}"
+    opener_at_start_re="^(<<-?)[[:space:]]*${delim_re}${tail_re}"
+    if [[ "${line}" =~ ${opener_re} ]] && [[ "${BASH_REMATCH[1]}" != *"<<"* ]]
+    then
+        # single heredoc per line; multiple heredocs on one line are not detected
+        [[ "${BASH_REMATCH[2]}" == "<<-" ]] && HEREDOC_DASH=1 || HEREDOC_DASH=0
+        delim="${BASH_REMATCH[3]}"
+    elif [[ "${line}" =~ ${opener_at_start_re} ]]
+    then
+        [[ "${BASH_REMATCH[1]}" == "<<-" ]] && HEREDOC_DASH=1 || HEREDOC_DASH=0
+        delim="${BASH_REMATCH[2]}"
+    else
+        delim=""
+    fi
+    if [[ -n "${delim}" ]]
+    then
+        # strip one matching leading/trailing quote pair if present
+        if [[ ${#delim} -ge 2 ]] && { [[ "${delim}" == \'*\' ]] || [[ "${delim}" == \"*\" ]]; }
+        then
+            delim="${delim:1:${#delim}-2}"
+        fi
+        HEREDOC_DELIM="${delim}"
+        emit_type "${line}"
+        [[ -z "${HIDE:-}" ]] && echo "Sleep 500ms"
+        echo "Enter"
+        TEXTLINE=""
+        continue
+    fi
+
     # Check if line ends with backslash (multiline command continuation)
     if [[ "${line}" =~ \\[[:space:]]*$ ]]
     then
         # Type the line with backslash and press Enter, but don't wait
-        if grep -q '"' <<< "${line}"; then echo "Type '${line}'"; else echo "Type \"${line}\""; fi
-        [[ -z "${HIDE:-}" ]] && echo -e "Sleep 500ms"
+        emit_type "${line}"
+        [[ -z "${HIDE:-}" ]] && echo "Sleep 500ms"
         echo "Enter"
         # Don't wait or reset vars - this is a continuation line
         continue
     fi
 
     # Run and wait for command (final line or single-line command)
-    if grep -q '"' <<< "${line}"; then echo "Type '${line}'"; else echo "Type \"${line}\""; fi
-    [[ -z "${HIDE:-}" ]] && echo -e "Sleep 500ms"
+    emit_type "${line}"
+    [[ -z "${HIDE:-}" ]] && echo "Sleep 500ms"
     echo "Enter"
     if [[ -n "${TEXTLINE:-}" ]]
     then

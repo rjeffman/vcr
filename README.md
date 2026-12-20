@@ -66,3 +66,8 @@ Notes
 
 - You can generate a template script with a brief optinos manual with:
   `vcr -t > my_vcr_script.sh`
+
+- A heredoc whose redirection word ends the line (optionally followed by
+  redirections, e.g. `cat <<EOF > file`) is supported; lines up to
+  the delimiter line are typed without waiting, and normal waiting resumes
+  after the delimiter line.
