@@ -115,6 +115,7 @@ do
         t) template_script ; exit 0 ;;
         :) die "Option '-${OPTARG}' requires an argument." ;;
         \?) die "Invalid option: -${OPTARG}" ;;
+        *) die "Unknown option: -${option}" ;;
     esac
 done
 
