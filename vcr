@@ -10,7 +10,7 @@ die() {
 usage() {
 cat << EOF
 usage: vcr [-h] [-r REQUIRE] [-o OUTPUT_FMT] [-g GEOMETRY] [-p PROMPT]
-           [-f FONT_SIZE] [-s PIXELS] [-c COMMENT] [SCRIPT]
+           [-f FONT_SIZE] [-s PIXELS] [-c COMMENT] [-T THEME] [SCRIPT]
 
 positional arguments:
 
@@ -32,6 +32,8 @@ options:
                     (default: 5s)
 
     -t              Output a template script to stdout
+    -T THEME        set the tape theme to THEME (a theme name from
+                    'vhs themes')
 
 EOF
 }
@@ -83,6 +85,7 @@ HEIGHT="800"  # screen height
 FONT="16"     # font size
 PADDING=""    # terminal frame padding
 FORMAT="webm" # output format
+THEME=""      # tape theme (a theme name from 'vhs themes')
 DEFAULT_PROMPT='/.*[\$#] *$/'  # default prompt regex for Wait
 COMMENT_SLEEP="5s"   # Default time to display comments
 CLEAR_TIME="3s"      # Default time before clearing screen
@@ -90,10 +93,14 @@ CLEAR_TIME="3s"      # Default time before clearing screen
 declare -a REQUIRES=()
 
 # Handle CLI options
-while getopts ":hc:f:g:o:p:r:s:t" option
+while getopts ":hc:f:g:o:p:r:s:tT:" option
 do
     case "${option}" in
         h) usage ; exit 0 ;;
+        T)
+            [[ -n "${OPTARG}" ]] || die "Option '-T' requires a non-empty argument."
+            THEME="${OPTARG}"
+        ;;
         c) COMMENT_SLEEP="${OPTARG}" ;;
         f) FONT="${OPTARG}" ;;
         g)
@@ -105,7 +112,8 @@ do
         r) REQUIRES+=("${OPTARG}") ;;
         s) PADDING="${OPTARG}" ;;
         t) template_script ; exit 0 ;;
-        *) die "Invalid option: ${OPTARG}" ;;
+        :) die "Option '-${OPTARG}' requires an argument." ;;
+        \?) die "Invalid option: -${OPTARG}" ;;
     esac
 done
 
@@ -131,13 +139,12 @@ do
     quiet command -v "${cmd}" || die "Cannot find '${cmd}' executable on PATH"
 done
 
-# tape header.
-cat <<EOF
-Output ${OUTPUT}
-Set FontSize ${FONT}
-Set Width ${WIDTH}
-Set Height ${HEIGHT}
-EOF
+# tape header. The theme, if specified, is set right after Output.
+echo "Output ${OUTPUT}"
+[[ -n "${THEME}" ]] && echo "Set Theme \"${THEME}\""
+echo "Set FontSize ${FONT}"
+echo "Set Width ${WIDTH}"
+echo "Set Height ${HEIGHT}"
 
 # Set padding if specified
 [[ -n "${PADDING}" ]] && echo "Set Padding ${PADDING}"
